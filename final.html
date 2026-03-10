@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>AI Smart Hospital Portal</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+body{font-family:Arial;margin:0;background:#eef5ff;}
+header{background:#1976d2;color:white;padding:12px;text-align:center;position:relative;}
+.back{position:absolute;left:10px;top:8px;background:#444;color:white;border:none;padding:5px 10px;cursor:pointer;}
+.hidden{display:none;}
+.cards{display:flex;flex-wrap:wrap;justify-content:center;gap:15px;margin:20px;}
+.card{background:white;padding:15px;width:200px;text-align:center;border-radius:10px;box-shadow:0 3px 8px rgba(0,0,0,0.2);cursor:pointer;}
+.card img{width:60px;height:60px;margin-bottom:10px;}
+.doctor{background:white;padding:15px;width:240px;border-radius:10px;box-shadow:0 3px 8px rgba(0,0,0,0.2);cursor:pointer;}
+.doctor.selected{border:3px solid #1976d2;}
+button{background:#1976d2;color:white;border:none;padding:8px 12px;margin-top:10px;cursor:pointer;}
+.form{max-width:420px;background:white;margin:20px auto;padding:20px;border-radius:10px;}
+input,select,textarea{width:100%;padding:8px;margin:8px 0;}
+.history{background:white;margin:20px;padding:15px;border-radius:10px;}
+.ai-result{background:#f0f8ff;padding:10px;margin-top:10px;border-radius:8px;}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginPage" class="form">
+<h2>Hospital Login</h2>
+<p id="errorMsg" style="color:red"></p>
+<input id="emailInput" placeholder="Email">
+<input id="passwordInput" type="password" placeholder="Password">
+<div id="signupFields" class="hidden">
+<input id="nameInput" placeholder="Full Name">
+<input id="phoneInput" placeholder="Phone">
+</div>
+<button onclick="login()">Continue</button>
+</div>
+
+<!-- CATEGORY -->
+<div id="categoryPage" class="hidden">
+<header>
+Hospital Categories
+<button onclick="logout()" style="float:right;background:red">Logout</button>
+</header>
+<div class="cards">
+<div class="card" onclick="openSub('Child')">
+<img src="children.jpeg" alt="Child">
+<h3>Child</h3>
+</div>
+<div class="card" onclick="openSub('Men')">
+<img src="men.jpeg" alt="Men">
+<h3>Men</h3>
+</div>
+<div class="card" onclick="openSub('Women')">
+<img src="women.jpeg" alt="Women">
+<h3>Women</h3>
+</div>
+<div class="card" onclick="openPrescription()">
+<img src="pre.jpeg" alt="Prescription">
+<h3>Prescriptions</h3>
+</div>
+<div class="card" onclick="openAI()">
+<img src="ai.jpeg" alt="AI">
+<h3>AI Assistant</h3>
+</div>
+<div class="card" onclick="openEmergency()">
+<img src="amb.png" alt="Emergency">
+<h3>Emergency</h3>
+</div>
+</div>
+<center><button onclick="showHistory()">Appointment History</button></center>
+</div>
+
+<!-- SUB CATEGORY -->
+<div id="subPage" class="hidden">
+<header>
+<button class="back" onclick="goBack()">Back</button>
+Select Department
+</header>
+<div class="form">
+<select id="subSelect"></select>
+<button onclick="showDoctors()">Show Doctors</button>
+</div>
+</div>
+
+<!-- DOCTORS -->
+<div id="doctorPage" class="hidden">
+<header>
+<button class="back" onclick="goBack()">Back</button>
+Select Doctor
+</header>
+<div id="doctorCards" class="cards"></div>
+<button onclick="bookDoctor()">Book Appointment</button>
+</div>
+
+<!-- BOOKING -->
+<div id="bookingPage" class="hidden">
+<header>
+<button class="back" onclick="goBack()">Back</button>
+Book Appointment
+</header>
+<div class="form">
+<p id="doctorInfo"></p>
+<input type="date" id="dateInput" onchange="loadSlots()">
+<select id="timeSelect"></select>
+<button onclick="confirmBooking()">Confirm Appointment</button>
+</div>
+</div>
+
+<!-- HISTORY -->
+<div id="historyPage" class="hidden">
+<header>
+<button class="back" onclick="goBack()">Back</button>
+Appointment History
+</header>
+<div id="historyList" class="history"></div>
+</div>
+
+<!-- PRESCRIPTION -->
+<div id="prescriptionPage" class="hidden">
+<header>
+<button class="back" onclick="goBack()">Back</button>
+My Prescriptions
+</header>
+<div id="prescriptionList" class="history"></div>
+</div>
+
+<!-- AI -->
+<div id="aiPage" class="hidden">
+<header>
+<button class="back" onclick="goBack()">Back</button>
+AI Symptom Assistant
+</header>
+<div class="form">
+<textarea id="symptomInput" placeholder="Enter symptoms (example: fever, cough, headache)"></textarea>
+<button onclick="checkSymptoms()">Check Symptoms</button>
+<div id="aiResult" class="ai-result"></div>
+</div>
+</div>
+
+<!-- EMERGENCY -->
+<div id="emergencyPage" class="hidden">
+<header>
+<button class="back" onclick="goBack()">Back</button>
+Emergency Ambulance
+</header>
+<div class="form">
+<button onclick="requestAmbulance()">Request Ambulance</button>
+<p id="ambulanceStatus"></p>
+</div>
+</div>
+
+<script>
+let currentUser=null
+let selectedDoctor=null
+let pageStack=["loginPage"]
+let appointments=JSON.parse(localStorage.getItem("appointments")||"[]")
+let prescriptions=JSON.parse(localStorage.getItem("prescriptions")||"[]")
+
+// List of medicines
+const medicines=["Paracetamol 500mg","Ibuprofen 200mg","Amoxicillin 500mg","Cetirizine 10mg","Metformin 500mg","Omeprazole 20mg","Azithromycin 500mg","Amlodipine 5mg"]
+
+const subs={
+  Child:["Pediatrics","Child ENT","Child Dermatology","Child Cardiology","Child Neurology","Child Orthopedics","Child Surgery","Child Ophthalmology","Child Dentistry","Child Gastroenterology"],
+  Men:["General Medicine","Cardiology","Orthopedics","Urology","Neurology","ENT","Dermatology","Gastroenterology","Psychiatry","Endocrinology"],
+  Women:["Gynecology","Fertility","Women Dermatology","Obstetrics","Mammology","ENT","Endocrinology","Psychology","Rheumatology","Dermatology"]
+}
+
+const doctorNames={
+  Child:[" Dr.Aarav","Dr.Meera","Dr.Rohan","Dr.Sanya","Dr.Kabir","Dr.Isha","Dr.Vihan","Dr.Naina","Dr.Reyansh","Dr.Diya","Dr.Parth","Dr.Anaya"],
+  Men:["Dr.Arjun","Dr.Veer","Dr.Raghav","Dr.Karan","Dr.Siddharth","Dr.Aditya","Dr.Ankit","Dr.Rahul","Dr.Rohit","Dr.Manav","Dr.Harsh","Dr.Neil"],
+  Women:["Dr.Ananya","Dr.Priya","Dr.Sneha","Dr.Isha","Dr.Mira","Dr.Tanya","Dr.Nikita","Dr.Ritika","Dr.Kavya","Dr.Sana","Dr.Diya","Dr.Meera"]
+}
+
+const uniqueTimes = [
+  {s:"09:00",l1:"12:00",l2:"13:00",e:"17:00"},
+  {s:"10:00",l1:"13:00",l2:"14:00",e:"18:00"},
+  {s:"08:30",l1:"11:30",l2:"12:30",e:"16:30"},
+  {s:"09:15",l1:"12:15",l2:"13:15",e:"17:15"},
+  {s:"09:45",l1:"12:45",l2:"13:45",e:"17:45"}
+]
+
+let doctors={}
+
+// --- LOGIN ---
+function login(){
+  let email=emailInput.value
+  let pass=passwordInput.value
+  let users=JSON.parse(localStorage.getItem("users")||"{}")
+  if(users[email]){
+      if(users[email].pass!==pass){ errorMsg.innerText="Wrong password"; return }
+      currentUser=email
+  }else{
+      signupFields.classList.remove("hidden")
+      let name=nameInput.value, phone=phoneInput.value
+      if(!name||!phone||!pass){ errorMsg.innerText="Fill signup fields"; return }
+      users[email]={pass,name,phone}
+      localStorage.setItem("users",JSON.stringify(users))
+      currentUser=email
+  }
+  navigate("categoryPage")
+}
+function logout(){location.reload()}
+
+// --- NAVIGATION ---
+function navigate(id){
+  document.querySelectorAll("body > div").forEach(d=>d.classList.add("hidden"))
+  document.getElementById(id).classList.remove("hidden")
+  pageStack.push(id)
+}
+function goBack(){
+  pageStack.pop()
+  let page=pageStack[pageStack.length-1]
+  document.querySelectorAll("body > div").forEach(d=>d.classList.add("hidden"))
+  document.getElementById(page).classList.remove("hidden")
+}
+
+// --- GENERATE DOCTORS ---
+function generateDoctors(){
+  Object.keys(subs).forEach(cat=>{
+    doctors[cat]={}
+    subs[cat].forEach((dep,depIndex)=>{
+      doctors[cat][dep]=[]
+      for(let i=0;i<3;i++){
+        let t=uniqueTimes[(depIndex+i)%uniqueTimes.length]
+        let nameIndex=(depIndex*3+i)%doctorNames[cat].length
+        doctors[cat][dep].push({n:doctorNames[cat][nameIndex],exp:`${5+Math.floor(Math.random()*15)} yrs`,fee:Math.floor(Math.random()*500+400),rate:(4+Math.random()).toFixed(1)+"⭐",s:t.s,l1:t.l1,l2:t.l2,e:t.e})
+      }
+    })
+  })
+}
+generateDoctors()
+
+function openSub(cat){
+  navigate("subPage")
+  subSelect.innerHTML=""
+  subs[cat].forEach(d=>subSelect.add(new Option(d,d)))
+  subSelect.dataset.category=cat
+}
+
+function showDoctors(){
+  navigate("doctorPage")
+  doctorCards.innerHTML=""
+  let dep=subSelect.value
+  let cat=subSelect.dataset.category
+  doctors[cat][dep].forEach(d=>{
+      let c=document.createElement("div")
+      c.className="doctor"
+      c.innerHTML=`<h3>${d.n}</h3><p>Experience: ${d.exp}</p><p>Fee: ₹${d.fee}</p><p>Rating: ${d.rate}</p>`
+      c.onclick=()=>{ document.querySelectorAll(".doctor").forEach(x=>x.classList.remove("selected")); c.classList.add("selected"); selectedDoctor=d }
+      doctorCards.appendChild(c)
+  })
+}
+
+// --- BOOKING ---
+function bookDoctor(){
+  if(!selectedDoctor){alert("Select doctor");return}
+  navigate("bookingPage")
+  doctorInfo.innerText=selectedDoctor.n
+  dateInput.value=""
+  timeSelect.innerHTML=""
+}
+
+// --- TIME SLOTS ---
+const toMin=t=>+t.split(":")[0]*60+ +t.split(":")[1]
+const toTime=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")
+function loadSlots(){
+  timeSelect.innerHTML=""
+  if(!selectedDoctor||!dateInput.value) return
+  let date=dateInput.value
+  for(let m=toMin(selectedDoctor.s);m+15<=toMin(selectedDoctor.e);m+=15){
+      if(m>=toMin(selectedDoctor.l1)&&m<toMin(selectedDoctor.l2)) continue
+      let t=toTime(m)
+      let booked=appointments.some(a=>a.doctor===selectedDoctor.n&&a.date===date&&a.time===t)
+      let opt=new Option(t+(booked?" (Booked)":""))
+      if(booked) opt.disabled=true
+      timeSelect.add(opt)
+  }
+}
+
+// --- CONFIRM BOOKING ---
+function confirmBooking(rescheduleIndex=null){
+    // Assign a random medicine for the appointment
+    let medicine = medicines[Math.floor(Math.random()*medicines.length)]
+    let appointmentData={user:currentUser,doctor:selectedDoctor.n,date:dateInput.value,time:timeSelect.value,medicine:medicine}
+    if(rescheduleIndex!==null){appointments[rescheduleIndex]=appointmentData;alert("Appointment Rescheduled")}
+    else{appointments.push(appointmentData);alert("Appointment Confirmed")}
+    localStorage.setItem("appointments",JSON.stringify(appointments))
+
+    // Save prescription
+    prescriptions.push({user:currentUser,doctor:selectedDoctor.n,date:dateInput.value,medicine:medicine})
+    localStorage.setItem("prescriptions",JSON.stringify(prescriptions))
+
+    goBack()
+}
+
+// --- HISTORY ---
+function showHistory(){
+  navigate("historyPage")
+  let myAppointments=appointments.map((a,i)=>({...a,index:i})).filter(a=>a.user===currentUser)
+  if(myAppointments.length===0){historyList.innerHTML="No appointments found";return}
+  historyList.innerHTML=myAppointments.map(a=>`
+    Doctor: ${a.doctor}<br>
+    Date: ${a.date}<br>
+    Time: ${a.time}<br>
+    Medicine: ${a.medicine}<br>
+    <button onclick="cancelAppointment(${a.index})" style="background:red">Cancel</button>
+    <button onclick="rescheduleAppointment(${a.index})" style="background:orange">Reschedule</button>
+    <br><br>
+  `).join("")
+}
+
+function cancelAppointment(index){
+  if(!confirm("Are you sure to cancel?")) return
+  appointments.splice(index,1)
+  prescriptions.splice(index,1) // Remove prescription as well
+  localStorage.setItem("appointments",JSON.stringify(appointments))
+  localStorage.setItem("prescriptions",JSON.stringify(prescriptions))
+  showHistory()
+}
+
+function rescheduleAppointment(index){
+  let appt=appointments[index]
+  let cat = Object.keys(doctors).find(c=>Object.values(doctors[c]).some(arr=>arr.find(d=>d.n===appt.doctor)))
+  let depName = Object.keys(doctors[cat]).find(dep=>doctors[cat][dep].some(d=>d.n===appt.doctor))
+  selectedDoctor=doctors[cat][depName].find(d=>d.n===appt.doctor)
+  navigate("bookingPage")
+  doctorInfo.innerText=appt.doctor
+  dateInput.value=appt.date
+  loadSlots()
+  document.querySelector("#bookingPage button").onclick=()=>confirmBooking(index)
+}
+
+// --- PRESCRIPTIONS ---
+function openPrescription(){
+  navigate("prescriptionPage")
+  let myPrescriptions = prescriptions.filter(p=>p.user===currentUser)
+  if(myPrescriptions.length===0){prescriptionList.innerHTML="No prescriptions found";return}
+  prescriptionList.innerHTML=myPrescriptions.map((p,i)=>`
+    Doctor: ${p.doctor}<br>
+    Date: ${p.date}<br>
+    Medicine: ${p.medicine}<br>
+    <button onclick="downloadPDF(${i})">Download PDF</button>
+    <br><br>
+  `).join("")
+}
+
+function downloadPDF(i){
+  const { jsPDF } = window.jspdf
+  let myPrescriptions = prescriptions.filter(p=>p.user===currentUser)
+  let p=myPrescriptions[i]
+  let doc=new jsPDF()
+  doc.text("Hospital Prescription",20,20)
+  doc.text("Doctor: "+p.doctor,20,40)
+  doc.text("Date: "+p.date,20,50)
+  doc.text("Medicine: "+p.medicine,20,60)
+  doc.save("Prescription.pdf")
+}
+
+// --- AI SYMPTOM CHECK ---
+const diseaseDB=[
+{disease:"Flu",department:"General Medicine",symptoms:["fever","cold","cough","body pain","chills","sore throat"]},
+{disease:"Skin Allergy",department:"Child Dermatology",symptoms:["rash","itching","red skin","blisters"]},
+{disease:"Heart Issue",department:"Cardiology",symptoms:["chest pain","breathing problem","palpitations"]},
+{disease:"Bone Problem",department:"Orthopedics",symptoms:["joint pain","bone pain","knee pain","back pain"]},
+{disease:"Digestive Problem",department:"General Medicine",symptoms:["vomiting","nausea","stomach pain","diarrhea"]}
+]
+
+function openAI(){navigate("aiPage")}
+
+function checkSymptoms(){
+    let input = symptomInput.value.toLowerCase().split(/,|\n/).map(s=>s.trim()).filter(Boolean);
+    if(input.length===0){aiResult.innerText="Please enter symptoms"; return;}
+
+    let matches=diseaseDB.map(d=>{
+        let score=d.symptoms.filter(sym=>input.some(i=>sym.includes(i)||i.includes(sym))).length;
+        return {...d,score};
+    }).filter(d=>d.score>0).sort((a,b)=>b.score-a.score);
+
+    if(matches.length===0){ aiResult.innerText="Consult a doctor for diagnosis"; return;}
+
+    let best=matches[0];
+    let cat=Object.keys(doctors).find(c=>doctors[c][best.department]!==undefined);
+    if(cat){
+        let docList=doctors[cat][best.department].map(d=>d.n).join(", ");
+        aiResult.innerHTML=`<b>Possible Disease:</b> ${best.disease}<br>
+        <b>Department:</b> ${best.department}<br>
+        <b>Consult Doctors:</b> ${docList}<br><br>
+        <button onclick="openDepartment('${best.department}')">View Doctors</button>`;
+    } else {
+        aiResult.innerText=`Possible Disease: ${best.disease}\nNo doctors available for this department.`;
+    }
+}
+
+function openDepartment(dep){
+    navigate("doctorPage");
+    doctorCards.innerHTML="";
+    let cat=Object.keys(doctors).find(c=>doctors[c][dep]!==undefined);
+    if(!cat || !doctors[cat][dep]){ doctorCards.innerHTML="No doctors found"; return;}
+    doctors[cat][dep].forEach(d=>{
+        let c=document.createElement("div"); c.className="doctor";
+        c.innerHTML=`<h3>${d.n}</h3><p>Experience: ${d.exp}</p><p>Fee: ₹${d.fee}</p><p>Rating: ${d.rate}</p>`;
+        c.onclick=()=>{document.querySelectorAll(".doctor").forEach(x=>x.classList.remove("selected")); c.classList.add("selected"); selectedDoctor=d;}
+        doctorCards.appendChild(c);
+    });
+}
+
+// --- EMERGENCY ---
+function openEmergency(){navigate("emergencyPage")}
+function requestAmbulance(){
+  let min=10
+  ambulanceStatus.innerText="Ambulance arriving in "+min+" minutes"
+  let t=setInterval(()=>{
+      min--
+      ambulanceStatus.innerText="Ambulance arriving in "+min+" minutes"
+      if(min<=0){ clearInterval(t); ambulanceStatus.innerText="🚑 Ambulance arrived" }
+  },60000)
+}
+</script>
+
+</body>
+</html>
